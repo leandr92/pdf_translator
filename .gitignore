@@ -1,0 +1,8 @@
+*.pdf
+*.json
+__pycache__/
+*.pyc
+.venv/
+Pipfile.lock
+translation_cache_*.json
+translations_*.json
