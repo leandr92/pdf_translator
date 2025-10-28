@@ -255,6 +255,7 @@ def translate_pdf(
 
             # Collect draw operations to render via ReportLab overlay (keeps text as text with embedded TTF)
             overlay_items = []  # list of dict(rect, text, size, rotate)
+            redact_rects = []   # rectangles to truly remove original text in replace-mode
             # Draw operations directly on base page using embedded font alias when possible
             for block in text_dict.get("blocks", []):
                 if block.get("type") != 0:
@@ -284,9 +285,9 @@ def translate_pdf(
                     h = max(1e-3, rect.height)
                     rotate_deg = 90 if (h / w) > 2.0 else 0
 
-                    # Replace mode: white-out original area on base page before drawing
+                    # Replace mode: schedule a redaction (removes text from content stream)
                     if mode == "replace":
-                        page.draw_rect(rect, color=(1, 1, 1), fill=(1, 1, 1))
+                        redact_rects.append(rect)
 
                     # Determine initial font size guess based on original spans
                     original_avg_size = avg_span_fontsize(line)
@@ -331,6 +332,17 @@ def translate_pdf(
                             'size': sz,
                             'rotate': rotate_deg,
                         })
+
+            # If in replace-mode, apply redactions now to physically remove original text
+            if redact_rects:
+                for r in redact_rects:
+                    page.add_redact_annot(r, fill=(1, 1, 1))
+                try:
+                    page.apply_redactions()
+                except Exception:
+                    # Fallback to simple white rectangles if redaction not available
+                    for r in redact_rects:
+                        page.draw_rect(r, color=(1, 1, 1), fill=(1, 1, 1))
 
             # Build overlay PDF page with ReportLab to ensure Unicode font embedding
             if rl_canvas and pdfmetrics and TTFont and os.path.isfile(font_path) and overlay_items:
